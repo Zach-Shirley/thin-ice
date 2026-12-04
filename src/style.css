@@ -105,3 +105,8 @@ html, body { margin: 0; height: 100%; background: #0d2a45; overflow: hidden; tou
 .level .best { font-size: 12px; color: #ffd166; font-weight: 700; }
 .level .done { color: #9cf59a; }
 @media (max-height: 500px) { .tip { display: none; } }
+@media (max-width: 480px) {
+  #menu .level em { display: none; }
+  #menu .level-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #menu .level { padding: 10px 4px; }
+}

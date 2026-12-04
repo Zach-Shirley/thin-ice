@@ -64,7 +64,7 @@ function fit() {
   const L = lake.L;
   const bar = 72, tip = innerHeight <= 500 ? 0 : 26, pad = innerHeight <= 500 ? 14 : 30;
   const cw = (innerWidth - pad) / L.w, ch = (innerHeight - bar - tip - pad - 16) / L.h;
-  const size = Math.max(18, Math.min(46, Math.floor(Math.min(cw, ch) - 2)));
+  const size = Math.max(16, Math.min(46, Math.floor(Math.min(cw, ch) - 2)));
   $('board').style.setProperty('--cell', `${size}px`);
 }
 window.addEventListener('resize', () => { sizeSnow(); if (!$('game').hidden) fit(); });
@@ -101,19 +101,25 @@ function paint() {
 
 function start(p: Pick) {
   pick = p;
-  const L = layoutOf(p);
+  let L = layoutOf(p);
+  // plain rectangles turn sideways on a landscape screen so they fit
+  if (!L.mask && innerWidth > innerHeight && L.h > L.w) L = { ...L, w: L.h, h: L.w };
   lake = new Lake(L, L.seed !== undefined ? L.seed * 7919 + Math.floor(Math.random() * 1e6) : (Math.random() * 1e9) | 0);
   time = 0; clearInterval(timer); timer = 0; cursor = -1;
   flagMode = false; syncMode();
   hideAll();
   $('game').hidden = false;
-  $('tip').textContent = touch ? 'Tap to probe · long-press to flag' : 'Click to probe · right-click to flag';
   fox('calm');
   build();
 }
 function syncMode() {
-  $('mode').textContent = flagMode ? '🚩' : '⛏';
-  $('mode').setAttribute('aria-pressed', String(flagMode));
+  const done = lake.state === 'won' || lake.state === 'lost';
+  $('mode').textContent = done ? '↻' : flagMode ? '🚩' : '⛏';
+  $('mode').setAttribute('aria-pressed', String(flagMode && !done));
+  $('mode').setAttribute('aria-label', done ? 'New lake' : flagMode ? 'Flag mode (tap to switch to probing)' : 'Probe mode (tap to switch to flagging)');
+  $('tip').textContent = done ? (touch ? 'Tap ↻ for a new lake' : 'Press ↻ or Enter for a new lake')
+    : touch ? (flagMode ? 'Tap to flag · long-press to probe' : 'Tap to probe · long-press to flag')
+    : (flagMode ? 'Click to flag · right-click to probe · arrows + Space work too' : 'Click to probe · right-click to flag · arrows + Space work too');
 }
 
 function act(i: number, flag: boolean) {
@@ -146,7 +152,8 @@ function end(won: boolean) {
     const safeLeft = lake.playable.filter((p, i) => p && !lake.crack[i] && !lake.open[i]).length;
     $('end-text').textContent = `${safeLeft} safe square${safeLeft === 1 ? '' : 's'} were left. Every lake can be solved without guessing, so look for a number that gives it away.`;
   }
-  setTimeout(() => show('end'), won ? 700 : 1100);
+  syncMode();
+  setTimeout(() => show('end'), won ? 700 : 800);
 }
 
 // pointer: tap/click probes; right-click or long-press flags; flag mode swaps them
@@ -210,7 +217,7 @@ const click = (id: string, fn: () => void) => $(id).addEventListener('click', ()
 click('how-btn', () => show('how'));
 click('how-close', () => { localStorage.setItem('thin-ice.seenHow', '1'); openMenu(); });
 click('menu-btn', openMenu);
-click('mode', () => { flagMode = !flagMode; syncMode(); });
+click('mode', () => { if (lake.state === 'won' || lake.state === 'lost') start(pick); else { flagMode = !flagMode; syncMode(); } });
 click('end-primary', () => start(pick));
 click('end-look', () => hideAll());
 click('end-secondary', openMenu);
