@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#123a5c" />
+    <meta name="description" content="Thin Ice: probe a frozen lake, read the numbers, flag the hidden cracks. Every lake can be solved by logic, no guessing." />
+    <meta property="og:title" content="Thin Ice" />
+    <meta property="og:description" content="A frozen lake, hidden cracks, and numbers that tell you where to step." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Thin Ice</title>
+  </head>
+  <body>
+    <canvas id="snow"></canvas>
+
+    <main class="game" id="game" hidden>
+      <div class="bar">
+        <button class="pill btn-icon" id="menu-btn" type="button" aria-label="Menu">☰</button>
+        <div class="pill"><span>🚩</span><b id="left">0</b></div>
+        <svg class="fox" id="fox" viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M10 8 L22 24 L14 30Z M54 8 L42 24 L50 30Z" fill="#f08a3c"/>
+          <path d="M8 30 Q8 14 32 14 Q56 14 56 30 Q56 50 32 58 Q8 50 8 30Z" fill="#f59a4a"/>
+          <path d="M14 36 Q32 30 50 36 Q46 54 32 58 Q18 54 14 36Z" fill="#fff6ee"/>
+          <g id="fox-eyes"><circle cx="23" cy="32" r="3.4" fill="#2a1a12"/><circle cx="41" cy="32" r="3.4" fill="#2a1a12"/></g>
+          <ellipse cx="32" cy="42" rx="3.4" ry="2.6" fill="#2a1a12"/>
+          <path id="fox-mouth" d="M27 47 Q32 51 37 47" stroke="#2a1a12" stroke-width="2" fill="none" stroke-linecap="round"/>
+        </svg>
+        <div class="pill"><span>⏱</span><b id="time">0:00</b></div>
+        <button class="pill btn-icon" id="mode" type="button" aria-label="Switch between probe and flag" aria-pressed="false">⛏</button>
+      </div>
+      <div class="board-wrap"><div class="board" id="board" role="grid" aria-label="Frozen lake"></div></div>
+      <p class="tip" id="tip"></p>
+    </main>
+
+    <section class="overlay" id="menu">
+      <div class="panel wide">
+        <h1 class="logo">Thin <span>Ice</span></h1>
+        <p class="tag">Probe the frozen lake. The numbers count the hidden cracks next to each square. Every lake can be solved by logic alone.</p>
+        <h3>Quick play</h3>
+        <div class="level-grid" id="sizes"></div>
+        <h3>Shaped lakes</h3>
+        <div class="level-grid" id="shapes"></div>
+        <div class="row">
+          <button class="btn" id="how-btn" type="button">How to play</button>
+          <button class="chip" id="music-btn" type="button" aria-pressed="true">♪ Music</button>
+          <button class="chip" id="sfx-btn" type="button" aria-pressed="true">🔊 Sound</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="overlay" id="how" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <ul class="how">
+          <li>Probe a square to check the ice. Your first probe is always safe.</li>
+          <li>A number tells you how many <b>cracks</b> touch that square, including corners. A blank square has none, so its neighbours open by themselves.</li>
+          <li><b>Flag</b> squares you know are cracked: right-click, long-press on touch, or switch the ⛏ button to 🚩.</li>
+          <li>Probe a number whose cracks are all flagged to open everything else around it.</li>
+          <li>Keyboard: arrow keys move, Space or Enter probes, F flags. Clear all the safe ice to win.</li>
+        </ul>
+        <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="end" hidden>
+      <div class="panel">
+        <h2 id="end-title">Lake cleared!</h2>
+        <p class="tag" id="end-text"></p>
+        <button class="btn primary" id="end-primary" type="button">New lake</button>
+        <button class="btn" id="end-look" type="button">Look at the lake</button>
+        <button class="btn" id="end-secondary" type="button">Menu</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
