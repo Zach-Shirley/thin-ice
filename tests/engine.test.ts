@@ -72,6 +72,18 @@ describe('lake rules', () => {
 });
 
 describe('every layout builds fair lakes', () => {
+  it('no lake needs a guess, over 120 lakes of every size and shape', () => {
+    for (const L of [...SIZES, ...SHAPES]) {
+      let guess = 0;
+      for (let s = 1; s <= 120; s++) {
+        const l = new Lake(L, 5000 + s);
+        const spots = l.playable.map((p, i) => (p ? i : -1)).filter(i => i >= 0);
+        l.probe(spots[(s * 7) % spots.length]);
+        if (!l.noGuess) guess++;
+      }
+      expect(guess, L.name).toBe(0);
+    }
+  }, 60000);
   for (const L of [...SIZES, ...SHAPES]) {
     it(`${L.name}: no-guess lakes from several first probes`, () => {
       let ok = 0, n = 0;

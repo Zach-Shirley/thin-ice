@@ -2,13 +2,14 @@ import './style.css';
 import { Lake, type Layout } from './engine';
 import { SHAPES, SIZES } from './lakes';
 import { getPrefs, setMusic, setSfx, sfx, unlock } from './audio';
+import { load, save } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Pick = { kind: 'size' | 'shape'; index: number };
 
 const store = {
   get best(): Record<string, number> { try { return JSON.parse(localStorage.getItem('thin-ice.best') || '{}'); } catch { return {}; } },
-  set best(v: Record<string, number>) { localStorage.setItem('thin-ice.best', JSON.stringify(v)); },
+  set best(v: Record<string, number>) { save('thin-ice.best', JSON.stringify(v)); },
 };
 const keyOf = (p: Pick) => `${p.kind}-${p.index}`;
 const layoutOf = (p: Pick): Layout => (p.kind === 'size' ? SIZES : SHAPES)[p.index];
@@ -18,7 +19,7 @@ let pick: Pick = { kind: 'size', index: 0 };
 let lake = new Lake(SIZES[0], 1);
 let cells: HTMLButtonElement[] = [];
 let flagMode = false;
-let time = 0, timer = 0, cursor = -1;
+let time = 0, timer = 0, endTimer = 0, cursor = -1;
 const touch = matchMedia('(pointer: coarse)').matches;
 
 // ---------- snow and aurora backdrop ----------
@@ -105,7 +106,8 @@ function start(p: Pick) {
   // plain rectangles turn sideways on a landscape screen so they fit
   if (!L.mask && innerWidth > innerHeight && L.h > L.w) L = { ...L, w: L.h, h: L.w };
   lake = new Lake(L, L.seed !== undefined ? L.seed * 7919 + Math.floor(Math.random() * 1e6) : (Math.random() * 1e9) | 0);
-  time = 0; clearInterval(timer); timer = 0; cursor = -1;
+  time = 0; clearInterval(timer); timer = 0; clearTimeout(endTimer); cursor = -1;
+  $('time').textContent = fmt(time);
   flagMode = false; syncMode();
   hideAll();
   $('game').hidden = false;
@@ -153,7 +155,7 @@ function end(won: boolean) {
     $('end-text').textContent = `${safeLeft} safe square${safeLeft === 1 ? '' : 's'} were left. Every lake can be solved without guessing, so look for a number that gives it away.`;
   }
   syncMode();
-  setTimeout(() => show('end'), won ? 700 : 800);
+  endTimer = window.setTimeout(() => show('end'), won ? 700 : 800);
 }
 
 // pointer: tap/click probes; right-click or long-press flags; flag mode swaps them
@@ -205,7 +207,7 @@ function card(L: Layout, p: Pick) {
   return b;
 }
 function openMenu() {
-  clearInterval(timer); timer = 0;
+  clearInterval(timer); timer = 0; clearTimeout(endTimer);
   $('game').hidden = true;
   const sz = $('sizes'); sz.innerHTML = ''; SIZES.forEach((L, i) => sz.appendChild(card(L, { kind: 'size', index: i })));
   const sh = $('shapes'); sh.innerHTML = ''; SHAPES.forEach((L, i) => sh.appendChild(card(L, { kind: 'shape', index: i })));
@@ -215,7 +217,7 @@ function openMenu() {
 
 const click = (id: string, fn: () => void) => $(id).addEventListener('click', () => { unlock(); sfx('click'); fn(); });
 click('how-btn', () => show('how'));
-click('how-close', () => { localStorage.setItem('thin-ice.seenHow', '1'); openMenu(); });
+click('how-close', () => { save('thin-ice.seenHow', '1'); openMenu(); });
 click('menu-btn', openMenu);
 click('mode', () => { if (lake.state === 'won' || lake.state === 'lost') start(pick); else { flagMode = !flagMode; syncMode(); } });
 click('end-primary', () => start(pick));
@@ -229,7 +231,7 @@ window.addEventListener('keydown', e => {
   unlock();
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (!$('how').hidden) { localStorage.setItem('thin-ice.seenHow', '1'); return openMenu(); }
+    if (!$('how').hidden) { save('thin-ice.seenHow', '1'); return openMenu(); }
     if (!$('end').hidden) return hideAll();
     if (!$('game').hidden) return openMenu();
     return;
@@ -256,7 +258,7 @@ window.addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(timer); timer = 0; } else if (lake.state === 'playing' && !$('game').hidden && !timer) timer = window.setInterval(() => { time += 1; $('time').textContent = fmt(time); }, 1000); });
 
-if (!localStorage.getItem('thin-ice.seenHow')) show('how'); else openMenu();
+if (!load('thin-ice.seenHow')) show('how'); else openMenu();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));

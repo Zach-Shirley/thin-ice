@@ -38,7 +38,7 @@ Vite and TypeScript with no runtime dependencies. The lake is a grid of real but
 
 ## Verification
 
-- `npm test` (15 tests): the first probe is always safe, counting and flood-opening, losing on a crack, flags blocking probes, chording (and a wrong flag making a chord fail), shore squares staying out of play, and the solver passing a logical lake and refusing a 50/50. Every size and shape builds no-guess lakes from at least 5 of 6 different first probes.
+- `npm test` (17 tests): the first probe is always safe, counting and flood-opening, losing on a crack, flags blocking probes, chording (and a wrong flag making a chord fail), shore squares staying out of play, and the solver passing a logical lake and refusing a 50/50. Every size and shape builds 120 lakes in a row with no guess needed, and sound settings still work when the browser blocks storage.
 - Headless Chromium (Playwright): how-to, menu, a Pond solved through real clicks and right-clicks with the best time saved, a loss on Snowflake showing the cracks and the wrong flag, "Look at the lake", keyboard play, Glacier fitting a 1280×720 screen, flag mode on a 390×844 touch screen, and Northern Star in 844×390 landscape. No console errors.
 - A separate AI agent play-tested the live site in a browser, including a logic-only solver on every shaped lake (24 runs, no guesses needed). Its fixes: Glacier now fits a landscape phone, a ↻ button after the game ends, the hint follows flag mode, and a shorter phone menu.
 - Not tested: real phones (long-press timing) and how the music sounds on phone speakers.

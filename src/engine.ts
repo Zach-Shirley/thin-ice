@@ -51,8 +51,9 @@ export class Lake {
     return out;
   }
 
-  /** Lay the cracks, keeping the first probe and its neighbours clear. Tries for a no-guess lake. */
-  place(first: number, tries = 300) {
+  /** Lay the cracks, keeping the first probe and its neighbours clear. Tries for a no-guess lake: the hardest shapes
+   *  pass about 1 try in 100, so 3000 tries practically never run out. */
+  place(first: number, tries = 3000) {
     const safe = new Set([first, ...this.nbrs(first)]);
     const spots = this.playable.map((p, i) => (p && !safe.has(i) ? i : -1)).filter(i => i >= 0);
     const k = Math.min(this.L.cracks, spots.length);
