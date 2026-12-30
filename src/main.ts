@@ -188,7 +188,7 @@ function act(i: number, flag: boolean) {
   }
   const fell = pick.kind === 'trail' && lake.hole.size > holes; holes = lake.hole.size;
   guide();
-  if (fell && lake.state === 'playing' && !hint) say(`Splash! There was a crack there. ${lake.lives} ${lake.lives === 1 ? 'heart' : 'hearts'} left.`);
+  if (fell && lake.state === 'playing') say(`Splash! ${hint ? '' : 'There was a crack there. '}${lake.lives} ${lake.lives === 1 ? 'heart' : 'hearts'} left. ${hint ? hint.say : ''}`);
   paint();
 }
 

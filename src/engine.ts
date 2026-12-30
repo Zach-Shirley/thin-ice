@@ -145,7 +145,7 @@ export function clue(L: Lake): Clue | null {
     if (cells.length) cons.push({ i, cells, need: L.count[i] - L.nbrs(i).filter(j => L.flag[j]).length, total: L.count[i] });
   }
   const squares = (n: number) => (n === 1 ? 'square' : `${n} squares`);
-  for (const c of cons) if (c.need === 0) return { kind: 'safe', from: [c.i], cells: c.cells, say: `This ${c.total} already has ${c.total === 1 ? 'its crack' : 'all its cracks'} flagged. The other ${squares(c.cells.length)} by it ${c.cells.length === 1 ? 'is' : 'are'} safe: open ${c.cells.length === 1 ? 'it' : 'them'}.` };
+  for (const c of cons) if (c.need === 0) return { kind: 'safe', from: [c.i], cells: c.cells, say: `This ${c.total} already has ${c.total === 1 ? 'its crack' : 'all its cracks'} marked. The other ${squares(c.cells.length)} by it ${c.cells.length === 1 ? 'is' : 'are'} safe: open ${c.cells.length === 1 ? 'it' : 'them'}.` };
   for (const c of cons) if (c.need === c.cells.length) return { kind: 'crack', from: [c.i], cells: c.cells, say: c.need === c.total
     ? `This ${c.total} touches only ${c.total} covered ${c.total === 1 ? 'square' : 'squares'}. ${c.total === 1 ? 'That must be the crack: flag it.' : `${c.total === 2 ? 'Both must' : 'They must all'} be cracks: flag them.`}`
     : `This ${c.total} still needs ${c.need} more ${c.need === 1 ? 'crack' : 'cracks'}, and only ${c.need} covered ${c.need === 1 ? 'square is' : 'squares are'} left by it. Flag ${c.need === 1 ? 'it' : 'them'}.` };
