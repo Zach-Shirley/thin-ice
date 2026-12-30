@@ -1,24 +1,31 @@
 import './style.css';
-import { Lake, type Layout } from './engine';
+import { Lake, clue, type Clue, type Layout } from './engine';
+import { TRAIL, LIVES, starsFor } from './trail';
 import { SHAPES, SIZES } from './lakes';
 import { getPrefs, setMusic, setSfx, sfx, unlock } from './audio';
 import { load, save } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-type Pick = { kind: 'size' | 'shape'; index: number };
+type Pick = { kind: 'size' | 'shape' | 'trail'; index: number };
 
 const store = {
   get best(): Record<string, number> { try { return JSON.parse(localStorage.getItem('thin-ice.best') || '{}'); } catch { return {}; } },
   set best(v: Record<string, number>) { save('thin-ice.best', JSON.stringify(v)); },
+  /** stars won on each lake of the trail */
+  get trail(): number[] { try { const v = JSON.parse(load('thin-ice.trail') || '[]'); return Array.isArray(v) ? v.slice(0, TRAIL.length).map(n => Math.min(3, Math.max(0, Number(n) || 0))) : []; } catch { return []; } },
+  set trail(v: number[]) { save('thin-ice.trail', JSON.stringify(v)); },
 };
 const keyOf = (p: Pick) => `${p.kind}-${p.index}`;
-const layoutOf = (p: Pick): Layout => (p.kind === 'size' ? SIZES : SHAPES)[p.index];
+const layoutOf = (p: Pick): Layout => (p.kind === 'size' ? SIZES : p.kind === 'shape' ? SHAPES : TRAIL)[p.index];
+/** The next lake to cross: the first without a star. */
+const nextLake = () => { const t = store.trail; for (let i = 0; i < TRAIL.length; i++) if (!t[i]) return i; return TRAIL.length; };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 let pick: Pick = { kind: 'size', index: 0 };
 let lake = new Lake(SIZES[0], 1);
 let cells: HTMLButtonElement[] = [];
 let flagMode = false;
+let falls = 0, asked = 0, taught = 0, hint: Clue | null = null;
 let time = 0, timer = 0, endTimer = 0, cursor = -1;
 const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -63,8 +70,9 @@ function fox(mood: 'calm' | 'worry' | 'happy' | 'sad') {
 // ---------- board ----------
 function fit() {
   const L = lake.L;
-  const bar = 72, tip = innerHeight <= 500 ? 0 : 26, pad = innerHeight <= 500 ? 14 : 30;
-  const cw = (innerWidth - pad) / L.w, ch = (innerHeight - bar - tip - pad - 16) / L.h;
+  // the fox talks above the lake, or beside it on a sideways screen
+  const low = innerHeight <= 500, bar = 72 + (pick.kind === 'trail' && !low ? 84 : 0), tip = innerHeight <= 500 ? 0 : 26, pad = innerHeight <= 500 ? 14 : 30;
+  const cw = (innerWidth - pad - (pick.kind === 'trail' && low ? 440 : 0)) / L.w, ch = (innerHeight - bar - tip - pad - 16) / L.h;
   const size = Math.max(16, Math.min(46, Math.floor(Math.min(cw, ch) - 2)));
   $('board').style.setProperty('--cell', `${size}px`);
 }
@@ -90,14 +98,47 @@ function paint() {
     const over = lake.state === 'lost';
     let cls = 'cell', txt = '', label = 'ice';
     if (lake.open[i]) { cls += ` open n${lake.count[i]}`; txt = lake.count[i] ? String(lake.count[i]) : ''; label = lake.count[i] ? `${lake.count[i]} cracks near` : 'clear'; }
+    else if (lake.hole.has(i)) { cls += ' crack'; txt = '✶'; label = 'crack you fell in'; }
     else if (over && lake.crack[i] && !lake.flag[i]) { cls += ' crack' + (i === lake.hit ? ' hit' : ''); txt = '✶'; label = 'crack'; }
     else if (lake.flag[i]) { cls += ' flag' + (over && !lake.crack[i] ? ' wrong' : ''); txt = over && !lake.crack[i] ? '✕' : '⚑'; label = 'flagged'; }
+    if (hint?.from.includes(i)) cls += ' why';
+    if (hint?.cells.includes(i)) cls += hint.kind === 'safe' ? ' point safe' : ' point';
     if (i === cursor) cls += ' cursor';
     if (c.className !== cls) c.className = cls;
     if (c.textContent !== txt) c.textContent = txt;
     c.setAttribute('aria-label', label);
   }
   $('left').textContent = String(lake.left);
+  if (pick.kind === 'trail') $('hearts').textContent = '❤️'.repeat(lake.lives) + '🖤'.repeat(LIVES - lake.lives);
+}
+
+// ---------- the fox helps on the trail ----------
+const FLAG_HOW = touch ? 'Hold a square to flag it.' : 'Right-click flags a square.';
+/** The first two lakes are lessons: the fox talks you through the first few steps without being asked. */
+const lesson = () => pick.kind === 'trail' && (pick.index === 0 || (pick.index === 1 && taught < 4)) && !store.trail[pick.index];
+function say(text: string) { $('say').textContent = text; }
+function guide() {
+  if (pick.kind !== 'trail') return;
+  // a hint about several squares stays until each of them is dealt with
+  const old = hint; hint = null;
+  if (old && lake.state === 'playing') {
+    const cells = old.cells.filter(i => old.kind === 'safe' ? !lake.open[i] : old.kind === 'crack' ? !lake.flag[i] : lake.flag[i]);
+    if (cells.length && !(old.kind !== 'badflag' && lake.flag.some((f, i) => f && !lake.crack[i]))) { hint = { ...old, cells }; return; }
+  }
+  if (lake.state === 'won') return say('We made it across!');
+  if (lake.state === 'lost') return say('Brr. Let\'s warm up and try again.');
+  if (lake.state === 'ready') return say(pick.index === 0 ? `Help me get home! ${touch ? 'Tap' : 'Click'} any square. The first one is always safe.` : lesson() ? 'Off we go. Open any square to start.' : 'Stuck? Ask me: tap the fox.');
+  if (!lesson()) return say('Stuck? Ask me: tap the fox.');
+  hint = clue(lake); taught++;
+  if (hint) say(hint.say + (hint.kind === 'crack' ? ' ' + FLAG_HOW : ''));
+}
+function ask() {
+  if (pick.kind !== 'trail' || lake.state !== 'playing') return;
+  unlock(); sfx('click');
+  if (hint) return;
+  hint = clue(lake); asked++;
+  say(hint ? hint.say : 'Hmm, I can\'t see it either. Go carefully.');
+  paint();
 }
 
 function start(p: Pick) {
@@ -111,7 +152,13 @@ function start(p: Pick) {
   flagMode = false; syncMode();
   hideAll();
   $('game').hidden = false;
+  falls = 0; asked = 0; taught = 0; hint = null;
+  const trail = p.kind === 'trail';
+  if (trail) lake.lives = LIVES;
+  $('hearts-pill').hidden = $('say').hidden = !trail; $('time-pill').hidden = trail;
+  $('game').classList.toggle('trail', trail); ($('ask') as HTMLButtonElement).disabled = !trail;
   fox('calm');
+  guide();
   build();
 }
 function syncMode() {
@@ -124,6 +171,7 @@ function syncMode() {
     : (flagMode ? 'Click to flag · right-click to probe · arrows + Space work too' : 'Click to probe · right-click to flag · arrows + Space work too');
 }
 
+let holes = 0;
 function act(i: number, flag: boolean) {
   if (lake.state === 'won' || lake.state === 'lost' || !lake.playable[i]) return;
   unlock();
@@ -133,17 +181,36 @@ function act(i: number, flag: boolean) {
     timer = window.setInterval(() => { time += 1; $('time').textContent = fmt(time); }, 1000);
   }
   for (const ev of lake.drain()) {
+    if (ev === 'slip') { sfx('crack'); fox('sad'); falls++; navigator.vibrate?.(60); setTimeout(() => { if (lake.state === 'playing') fox('calm'); }, 1100); continue; }
     if (ev === 'crack') { sfx('crack'); fox('sad'); end(false); }
     else if (ev === 'win') { sfx('win'); fox('happy'); end(true); }
     else sfx(ev);
   }
+  const fell = pick.kind === 'trail' && lake.hole.size > holes; holes = lake.hole.size;
+  guide();
+  if (fell && lake.state === 'playing' && !hint) say(`Splash! There was a crack there. ${lake.lives} ${lake.lives === 1 ? 'heart' : 'hearts'} left.`);
   paint();
 }
 
 function end(won: boolean) {
   clearInterval(timer); timer = 0;
   const L = layoutOf(pick);
-  if (won) {
+  $('end-stars').hidden = !(won && pick.kind === 'trail');
+  $('end-primary').textContent = pick.kind !== 'trail' ? 'New lake' : won ? (pick.index + 1 < TRAIL.length ? 'Next lake' : 'Back to the trail') : 'Try again';
+  if (pick.kind === 'trail') {
+    if (won) {
+      const n = starsFor(falls, asked), all = store.trail; const last = pick.index + 1 === TRAIL.length;
+      for (let i = 0; i <= pick.index; i++) all[i] ??= 0;
+      all[pick.index] = Math.max(all[pick.index], n); store.trail = all;
+      $('end-title').textContent = last ? 'The fox is home!' : `${L.name} crossed!`;
+      $('end-stars').innerHTML = '★'.repeat(n) + '<i>★</i>'.repeat(3 - n);
+      const why = [falls ? `${falls} fall${falls === 1 ? '' : 's'}` : '', asked ? 'asked the fox' : ''].filter(Boolean).join(' and ');
+      $('end-text').textContent = why ? `${why[0].toUpperCase()}${why.slice(1)}. Cross with no falls and no help for three stars.` : last ? 'All the way across the ice, and a perfect last lake.' : 'A perfect crossing: no falls and no help.';
+    } else {
+      $('end-title').textContent = 'Out of hearts!';
+      $('end-text').textContent = 'The lake freezes over and the cracks move. If you get stuck, ask the fox: it only costs a star.';
+    }
+  } else if (won) {
     const all = store.best; const k = keyOf(pick); const prev = all[k];
     const isBest = prev === undefined || time < prev;
     if (isBest) { all[k] = time; store.best = all; setTimeout(() => sfx('best'), 50); }
@@ -184,6 +251,11 @@ window.addEventListener('pointerup', release);
 window.addEventListener('pointercancel', release);
 
 // ---------- overlays ----------
+/** What the main button does after a lake: the next one on the trail, or the same kind again. */
+function again() {
+  if (pick.kind === 'trail' && lake.state === 'won') { if (pick.index + 1 < TRAIL.length) start({ kind: 'trail', index: pick.index + 1 }); else openMenu(); }
+  else start(pick);
+}
 const OVERLAYS = ['menu', 'how', 'end'];
 function show(id: string) {
   for (const o of OVERLAYS) $(o).hidden = o !== id;
@@ -211,6 +283,19 @@ function openMenu() {
   $('game').hidden = true;
   const sz = $('sizes'); sz.innerHTML = ''; SIZES.forEach((L, i) => sz.appendChild(card(L, { kind: 'size', index: i })));
   const sh = $('shapes'); sh.innerHTML = ''; SHAPES.forEach((L, i) => sh.appendChild(card(L, { kind: 'shape', index: i })));
+  // the trail: lakes you have crossed, the one the fox is waiting at, and the ones still ahead
+  const got = store.trail, at = nextLake(), tr = $('trail'); tr.innerHTML = '';
+  TRAIL.forEach((L, i) => {
+    const b = document.createElement('button'), n = got[i] || 0;
+    b.type = 'button'; b.className = `stop${n ? ' done' : ''}${i === at ? ' here' : ''}`; b.disabled = i > at;
+    b.innerHTML = `<b>${i === at ? '🦊' : i === TRAIL.length - 1 ? '🏠' : i + 1}</b><span>${n ? '★'.repeat(n) + `<i>${'★'.repeat(3 - n)}</i>` : ''}</span>`;
+    b.setAttribute('aria-label', `Lake ${i + 1}, ${L.name}${n ? `, ${n} of 3 stars` : i > at ? ', not reached yet' : ''}`);
+    b.addEventListener('click', () => { unlock(); sfx('click'); start({ kind: 'trail', index: i }); });
+    tr.appendChild(b);
+  });
+  const total = got.reduce((a, b) => a + (b || 0), 0);
+  $('go').textContent = at === 0 ? 'Start the trail' : at < TRAIL.length ? `Lake ${at + 1}: ${TRAIL[at].name}` : 'Cross the last lake again';
+  $('trail-stars').textContent = at === 0 ? '' : `★ ${total} of ${TRAIL.length * 3}`;
   syncToggles();
   show('menu');
 }
@@ -219,8 +304,10 @@ const click = (id: string, fn: () => void) => $(id).addEventListener('click', ()
 click('how-btn', () => show('how'));
 click('how-close', () => { save('thin-ice.seenHow', '1'); openMenu(); });
 click('menu-btn', openMenu);
-click('mode', () => { if (lake.state === 'won' || lake.state === 'lost') start(pick); else { flagMode = !flagMode; syncMode(); } });
-click('end-primary', () => start(pick));
+click('go', () => start({ kind: 'trail', index: Math.min(nextLake(), TRAIL.length - 1) }));
+$('ask').addEventListener('click', ask);
+click('mode', () => { if (lake.state === 'won' || lake.state === 'lost') again(); else { flagMode = !flagMode; syncMode(); } });
+click('end-primary', again);
 click('end-look', () => hideAll());
 click('end-secondary', openMenu);
 $('music-btn').addEventListener('click', () => { unlock(); setMusic(!getPrefs().music); syncToggles(); });
@@ -241,7 +328,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if ($('game').hidden || !$('menu').hidden || !$('how').hidden) return;
-  if (lake.state === 'won' || lake.state === 'lost') { if (k === 'enter' || k === ' ') { e.preventDefault(); start(pick); } return; }
+  if (lake.state === 'won' || lake.state === 'lost') { if (k === 'enter' || k === ' ') { e.preventDefault(); again(); } return; }
   const mv: Record<string, [number, number]> = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
   if (mv[k]) {
     e.preventDefault();
@@ -254,11 +341,12 @@ window.addEventListener('keydown', e => {
     cursor = y * lake.w + x;
     paint();
   } else if ((k === ' ' || k === 'enter') && cursor >= 0) { e.preventDefault(); act(cursor, flagMode); }
+  else if (k === 'h') ask();
   else if (k === 'f' && cursor >= 0) { e.preventDefault(); act(cursor, !flagMode); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(timer); timer = 0; } else if (lake.state === 'playing' && !$('game').hidden && !timer) timer = window.setInterval(() => { time += 1; $('time').textContent = fmt(time); }, 1000); });
 
-if (!load('thin-ice.seenHow')) show('how'); else openMenu();
+openMenu(); // the first lake of the trail teaches the rules; the page of them is a button away
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
@@ -267,5 +355,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 (window as unknown as Record<string, unknown>).__ice = {
   get lake() { return lake; },
   act,
-  start: (kind: 'size' | 'shape', index: number) => start({ kind, index }),
+  clue: () => clue(lake),
+  start: (kind: 'size' | 'shape' | 'trail', index: number) => start({ kind, index }),
 };

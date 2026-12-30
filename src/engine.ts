@@ -2,9 +2,9 @@
 // Boards are built after the first probe so it is always safe, and (when possible) so that the
 // whole lake can be solved by logic alone, with no guessing.
 
-export interface Layout { name: string; brief: string; w: number; h: number; cracks: number; mask?: string[]; seed?: number; }
+export interface Layout { name: string; brief: string; w: number; h: number; cracks: number; mask?: string[]; seed?: number; rest?: number; }
 export type State = 'ready' | 'playing' | 'won' | 'lost';
-export type Event = 'probe' | 'open' | 'flag' | 'unflag' | 'crack' | 'win' | 'chord';
+export type Event = 'probe' | 'open' | 'flag' | 'unflag' | 'crack' | 'win' | 'chord' | 'slip';
 
 export function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -22,6 +22,9 @@ export class Lake {
   events: Event[] = [];
   noGuess = false;
   hit = -1;
+  /** falls you can take before the lake is lost, and the holes they left */
+  lives = 1;
+  hole: Set<number> = new Set();
   private r: () => number;
 
   constructor(public L: Layout, seed = L.seed ?? Date.now()) {
@@ -62,9 +65,16 @@ export class Lake {
       const pool = spots.slice();
       for (let m = 0; m < k; m++) { const j = Math.floor(this.r() * pool.length); this.crack[pool[j]] = true; pool.splice(j, 1); }
       this.recount();
+      if (this.L.rest && t < tries * 0.9 && this.covered(first) < this.L.rest) continue; // over too soon
       if (solvable(this, first)) { this.noGuess = true; return; }
     }
     this.noGuess = false;
+  }
+  /** Safe squares the first probe would leave covered. */
+  private covered(first: number) {
+    const seen = new Set([first]), st = [first];
+    while (st.length) { const j = st.pop()!; if (this.count[j] === 0) for (const k of this.nbrs(j)) if (!seen.has(k)) { seen.add(k); st.push(k); } }
+    return this.cells - Math.min(this.L.cracks, this.cells) - seen.size;
   }
   private recount() {
     for (let i = 0; i < this.count.length; i++) this.count[i] = this.nbrs(i).filter(j => this.crack[j]).length;
@@ -104,11 +114,16 @@ export class Lake {
     this.checkWin();
   }
   toggleFlag(i: number) {
-    if (this.state === 'won' || this.state === 'lost' || !this.playable[i] || this.open[i]) return;
+    if (this.state === 'won' || this.state === 'lost' || !this.playable[i] || this.open[i] || this.hole.has(i)) return;
     this.flag[i] = !this.flag[i];
     this.events.push(this.flag[i] ? 'flag' : 'unflag');
   }
-  private lose(i: number) { this.state = 'lost'; this.hit = i; this.events.push('crack'); }
+  private lose(i: number) {
+    // with a life to spare you scramble out, and at least you know where that crack is
+    if (this.lives > 1) { this.lives--; this.hole.add(i); this.flag[i] = true; this.events.push('slip'); return; }
+    this.lives = 0;
+    this.state = 'lost'; this.hit = i; this.events.push('crack');
+  }
   private checkWin() {
     for (let i = 0; i < this.open.length; i++) if (this.playable[i] && !this.crack[i] && !this.open[i]) return;
     this.state = 'won';
@@ -116,6 +131,34 @@ export class Lake {
     this.events.push('win');
   }
   drain() { const e = this.events; this.events = []; return e; }
+}
+
+export interface Clue { kind: 'safe' | 'crack' | 'badflag'; from: number[]; cells: number[]; say: string; }
+/** The next thing that can be worked out from what the player can see, and the numbers that give it away. */
+export function clue(L: Lake): Clue | null {
+  const bad = L.flag.findIndex((f, i) => f && !L.crack[i]);
+  if (bad >= 0) return { kind: 'badflag', from: [], cells: [bad], say: 'This flag is in the wrong place. Take it off.' };
+  const cons: { i: number; cells: number[]; need: number; total: number }[] = [];
+  for (let i = 0; i < L.open.length; i++) {
+    if (!L.open[i] || !L.count[i]) continue;
+    const cells = L.nbrs(i).filter(j => !L.open[j] && !L.flag[j]);
+    if (cells.length) cons.push({ i, cells, need: L.count[i] - L.nbrs(i).filter(j => L.flag[j]).length, total: L.count[i] });
+  }
+  const squares = (n: number) => (n === 1 ? 'square' : `${n} squares`);
+  for (const c of cons) if (c.need === 0) return { kind: 'safe', from: [c.i], cells: c.cells, say: `This ${c.total} already has ${c.total === 1 ? 'its crack' : 'all its cracks'} flagged. The other ${squares(c.cells.length)} by it ${c.cells.length === 1 ? 'is' : 'are'} safe: open ${c.cells.length === 1 ? 'it' : 'them'}.` };
+  for (const c of cons) if (c.need === c.cells.length) return { kind: 'crack', from: [c.i], cells: c.cells, say: c.need === c.total
+    ? `This ${c.total} touches only ${c.total} covered ${c.total === 1 ? 'square' : 'squares'}. ${c.total === 1 ? 'That must be the crack: flag it.' : `${c.total === 2 ? 'Both must' : 'They must all'} be cracks: flag them.`}`
+    : `This ${c.total} still needs ${c.need} more ${c.need === 1 ? 'crack' : 'cracks'}, and only ${c.need} covered ${c.need === 1 ? 'square is' : 'squares are'} left by it. Flag ${c.need === 1 ? 'it' : 'them'}.` };
+  for (const a of cons) for (const b of cons) {
+    if (a === b || a.cells.length >= b.cells.length || !a.cells.every(c => b.cells.includes(c))) continue;
+    const cells = b.cells.filter(c => !a.cells.includes(c)), need = b.need - a.need;
+    if (need === 0) return { kind: 'safe', from: [a.i, b.i], cells, say: 'Compare these two numbers. The cracks one needs are enough for both, so the marked ' + (cells.length === 1 ? 'square is safe.' : 'squares are safe.') };
+    if (need === cells.length) return { kind: 'crack', from: [a.i, b.i], cells, say: 'Compare these two numbers. One needs more than they share, so the marked ' + (cells.length === 1 ? 'square is a crack.' : 'squares are cracks.') };
+  }
+  const rest = L.open.map((o, i) => (L.playable[i] && !o && !L.flag[i] ? i : -1)).filter(i => i >= 0);
+  if (rest.length && L.left === 0) return { kind: 'safe', from: [], cells: rest, say: 'Every crack is flagged. All the ice that is left is safe.' };
+  if (rest.length && L.left === rest.length) return { kind: 'crack', from: [], cells: rest, say: 'There are as many cracks left as covered squares. Flag them all.' };
+  return null;
 }
 
 /** Can a careful player clear the lake from `first` without guessing? (single-square and subset rules) */
