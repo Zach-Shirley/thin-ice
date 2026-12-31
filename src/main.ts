@@ -130,7 +130,8 @@ function guide() {
   if (lake.state === 'ready') return say(pick.index === 0 ? `Help me get home! ${touch ? 'Tap' : 'Click'} any square. The first one is always safe.` : lesson() ? 'Off we go. Open any square to start.' : 'Stuck? Ask me: tap the fox.');
   if (!lesson()) return say('Stuck? Ask me: tap the fox.');
   hint = clue(lake); taught++;
-  if (hint) say(hint.say + (hint.kind === 'crack' ? ' ' + FLAG_HOW : ''));
+  // the very first hint also says what a number is
+  if (hint) say((pick.index === 0 && taught === 1 ? 'A number counts the cracks around it. ' : '') + hint.say + (hint.kind === 'crack' ? ' ' + FLAG_HOW : ''));
 }
 function ask() {
   if (pick.kind !== 'trail' || lake.state !== 'playing') return;
